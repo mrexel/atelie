@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATELIER UZ — Multi-Vendor Fashion Marketplace</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for JSX compilation in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Google Fonts: Playfair Display & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: 'Inter', system-ui, sans-serif; }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(140, 123, 107, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(140, 123, 107, 0.65); }
+  </style>
+</head>
+<body class="bg-white text-[#111111] antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+    // =========================================================================
+    // XML ESCAPER & SAFE SVG FALLBACK GENERATOR
+    // =========================================================================
+    const escapeXML = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+
+    const createGarmentSVG = ({ bg = '#F2EFEA', accent = '#2B2B2B', label = 'ATELIER', sub = 'AUTUMN 2026', silhouette = 'coat' }) => {
+      const safeLabel = escapeXML(label);
+      const safeSub = escapeXML(sub);
+      const shapes = {
+        coat: `<path d="M120 110 L175 88 L225 88 L280 110 L300 220 L262 232 L250 158 L250 382 L150 382 L150 158 L138 232 L100 220 Z" fill="${accent}" opacity="0.92"/><line x1="200" y1="88" x2="200" y2="382" stroke="${bg}" stroke-width="2" opacity="0.45"/>`,
+        dress: `<path d="M168 95 L232 95 L242 180 L282 378 L118 378 L158 180 Z" fill="${accent}" opacity="0.9"/><path d="M168 180 L232 180" stroke="${bg}" stroke-width="2" opacity="0.5"/>`,
+        tee: `<path d="M112 126 L168 96 L232 96 L288 126 L268 182 L244 166 L244 330 L156 330 L156 166 L132 182 Z" fill="${accent}" opacity="0.9"/>`,
+        trousers: `<path d="M150 96 L250 96 L266 380 L216 380 L200 212 L184 380 L134 380 Z" fill="${accent}" opacity="0.92"/>`,
+        shoe: `<path d="M108 262 L152 262 L188 222 L222 254 L288 268 L294 294 L104 294 Z" fill="${accent}" opacity="0.92"/><rect x="104" y="294" width="190" height="14" fill="${bg}" stroke="${accent}" stroke-width="2"/>`,
+        bag: `<rect x="132" y="168" width="136" height="148" rx="4" fill="${accent}" opacity="0.92"/><path d="M168 168 C168 118, 232 118, 232 168" fill="none" stroke="${accent}" stroke-width="6"/>`
+      };
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">
+        <rect width="400" height="500" fill="${bg}"/>
+        <rect x="20" y="20" width="360" height="460" fill="none" stroke="${accent}" stroke-opacity="0.14" stroke-width="1"/>
+        ${shapes[silhouette] || shapes.coat}
+        <text x="200" y="432" text-anchor="middle" font-family="Georgia, serif" font-size="13" letter-spacing="4" fill="${accent}" opacity="0.8">${safeLabel}</text>
+        <text x="200" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" letter-spacing="3" fill="${accent}" opacity="0.48">${safeSub}</text>
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    };
+
+    const FASHION_PHOTOS = {
+      Dresses: ['https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1539008835657-9e8e9680c956?auto=format&fit=crop&w=600&q=80'],
+      Tops: ['https://images.unsplash.com/photo-1564257631407-4deb1f99d992?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1551163943-3f6a855d1153?auto=format&fit=crop&w=600&q=80'],
+      'T-shirts': ['https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=600&q=80'],
+      Shirts: ['https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=600&q=80'],
+      Jeans: ['https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?auto=format&fit=crop&w=600&q=80'],
+      Trousers: ['https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?auto=format&fit=crop&w=600&q=80'],
+      'Cargo pants': ['https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=600&q=80'],
+      Skirts: ['https://images.unsplash.com/photo-1583496661160-fb5886a0aaaa?auto=format&fit=crop&w=600&q=80'],
+      Hoodies: ['https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=600&q=80'],
+      Sweatshirts: ['https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=600&q=80'],
+      Jackets: ['https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=600&q=80'],
+      Coats: ['https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1544441893-675973e31985?auto=format&fit=crop&w=600&q=80'],
+      Sneakers: ['https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?auto=format&fit=crop&w=600&q=80'],
+      Shoes: ['https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=600&q=80'],
+      Bags: ['https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80'],
+      Accessories: ['https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=600&q=80'],
+      Streetwear: ['https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=600&q=80'],
+      'Oversized T-shirts': ['https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=600&q=80'],
+      Sportswear: ['https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=600&q=80'],
+      Boys: ['https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=600&q=80'],
+      Girls: ['https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?auto=format&fit=crop&w=600&q=80'],
+      Pants: ['https://images.unsplash.com/photo-1519457431-44ccd64a579b?auto=format&fit=crop&w=600&q=80'],
+      'School clothing': ['https://images.unsplash.com/photo-1503919545889-aef636e10ad4?auto=format&fit=crop&w=600&q=80']
+    };
+
+    const getFashionPhoto = (cat, index) => {
+      const list = FASHION_PHOTOS[cat] || FASHION_PHOTOS['Coats'];
+      return list[index % list.length];
+    };
+
+    const FEATURED_SHOWCASE = [
+      { id: 'feat-1', name: '1996 Retro Nuptse Jacket', brand: 'The North Face', sellerId: 'sel-4', sellerName: 'Tashkent Urban Studio', price: 349000, originalPrice: 582000, gender: 'Men', category: 'Jackets', tone: 'Dark', occasion: 'Weekend', silhouette: 'coat', sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ name: 'Black', hex: '#141414' }, { name: 'Stone', hex: '#9A9A9A' }, { name: 'Cloud', hex: '#EAEAEA' }], material: '100% Recycled Ripstop Nylon, 700-Fill Down', rating: 4.9, reviewsCount: 523, stock: 9, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=600&q=80', description: 'Iconic boxy puffer silhouette with matte black finish, high-collar hood, and insulated warmth for Tashkent winters.', reviews: [{ id: 'rf-1', author: 'Bekzod N.', fit: 'True to Size', rating: 5, text: 'Warm, boxy, and clean finish.' }, { id: 'rf-2', author: 'Sardor M.', fit: 'Runs Large', rating: 5, text: 'Super lightweight yet really warm.' }] },
+      { id: 'feat-2', name: 'Long Sleeve Top', brand: 'Mango', sellerId: 'sel-1', sellerName: 'ATELIER Official', price: 89000, originalPrice: 119000, gender: 'Women', category: 'Tops', tone: 'Light', occasion: 'Work', silhouette: 'tee', sizes: ['XS', 'S', 'M', 'L', 'XL'], colors: [{ name: 'Ivory', hex: '#F5F5F5' }, { name: 'Black', hex: '#141414' }, { name: 'Beige', hex: '#DFCDBB' }], material: '95% Cotton, 5% Elastane', rating: 4.8, reviewsCount: 791, stock: 14, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1564257631407-4deb1f99d992?auto=format&fit=crop&w=600&q=80', description: 'Fitted minimalist white long-sleeve top designed to layer effortlessly.', reviews: [{ id: 'rf-3', author: 'Madina K.', fit: 'True to Size', rating: 5, text: 'Soft breathable cotton, not see-through.' }] },
+      { id: 'feat-3', name: 'Essentials Hoodie', brand: 'Fear Of God', sellerId: 'sel-4', sellerName: 'Tashkent Urban Studio', price: 279000, originalPrice: 399000, gender: 'Teenagers', category: 'Hoodies', tone: 'Light', occasion: 'Weekend', silhouette: 'coat', sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ name: 'Oatmeal', hex: '#D8CFC2' }, { name: 'Black', hex: '#141414' }, { name: 'Ash', hex: '#9A9A9A' }], material: '80% Heavyweight Cotton, 20% Polyester Fleece', rating: 4.9, reviewsCount: 612, stock: 6, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80', description: 'Dropped-shoulder oversized hoodie in warm cream fleece.', reviews: [{ id: 'rf-4', author: 'Rustam T.', fit: 'Runs Large', rating: 5, text: 'Thick fleece and perfect oversized drape.' }] },
+      { id: 'feat-4', name: 'Elegant Dress', brand: 'ZARA', sellerId: 'sel-2', sellerName: 'Silk & Loom Tashkent', price: 249000, originalPrice: 312000, gender: 'Women', category: 'Dresses', tone: 'Dark', occasion: 'Evening', silhouette: 'dress', sizes: ['XS', 'S', 'M', 'L', 'XL'], colors: [{ name: 'Black', hex: '#141414' }, { name: 'Burgundy', hex: '#7A1C2C' }], material: '96% Viscose Blend, 4% Elastane', rating: 4.7, reviewsCount: 645, stock: 8, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1539008835657-9e8e9680c956?auto=format&fit=crop&w=600&q=80', description: 'Square-neck puff-sleeve black midi dress with subtle side slit.', reviews: [{ id: 'rf-5', author: 'Nilufar S.', fit: 'True to Size', rating: 5, text: 'Flattering neckline and crisp silhouette.' }] },
+      { id: 'feat-5', name: 'Kids Tracksuit', brand: 'Nike', sellerId: 'sel-1', sellerName: 'ATELIER Official', price: 159000, originalPrice: 187000, gender: 'Kids', category: 'School clothing', tone: 'Light', occasion: 'Weekend', silhouette: 'coat', sizes: ['4Y', '6Y', '8Y', '10Y', '12Y'], colors: [{ name: 'Sand', hex: '#D8CCBC' }, { name: 'Black', hex: '#141414' }, { name: 'Grey', hex: '#B9B9B9' }], material: '100% Brushed Cotton Fleece', rating: 4.8, reviewsCount: 378, stock: 11, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=600&q=80', description: 'Coordinated zip-up tracksuit set in soft beige fleece.', reviews: [{ id: 'rf-6', author: 'Kamola A.', fit: 'True to Size', rating: 5, text: 'Soft fabric and washes really well.' }] },
+      { id: 'feat-6', name: 'Polo Shirt', brand: 'Lacoste', sellerId: 'sel-1', sellerName: 'ATELIER Official', price: 199000, originalPrice: 249000, gender: 'Men', category: 'Shirts', tone: 'Light', occasion: 'Work', silhouette: 'tee', sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ name: 'Cream', hex: '#EAE4DA' }, { name: 'Navy', hex: '#1A2639' }, { name: 'Forest', hex: '#1E3F35' }], material: '100% Petit Piqué Cotton', rating: 4.7, reviewsCount: 539, stock: 12, isNew: false, isBestseller: true, image: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=600&q=80', description: 'Timeless cream piqué polo shirt with ribbed collar.', reviews: [{ id: 'rf-7', author: 'Jasur A.', fit: 'True to Size', rating: 5, text: 'Clean fit around the shoulders and collar.' }] },
+      { id: 'feat-7', name: "Women's Hoodie", brand: 'Nike', sellerId: 'sel-4', sellerName: 'Tashkent Urban Studio', price: 179000, originalPrice: 239000, gender: 'Women', category: 'Hoodies', tone: 'Dark', occasion: 'Weekend', silhouette: 'coat', sizes: ['XS', 'S', 'M', 'L', 'XL'], colors: [{ name: 'Black', hex: '#141414' }, { name: 'Grey', hex: '#B9B9B9' }, { name: 'Blush', hex: '#F2D7DC' }], material: '80% Cotton, 20% Polyester', rating: 4.8, reviewsCount: 701, stock: 10, isNew: false, isBestseller: true, image: 'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=600&q=80', description: 'Cropped black zip-up hoodie with soft brushed interior.', reviews: [{ id: 'rf-8', author: 'Lola D.', fit: 'True to Size', rating: 5, text: 'Great everyday black zip hoodie.' }] },
+      { id: 'feat-8', name: '501 Jeans', brand: "Levi's", sellerId: 'sel-3', sellerName: 'Samarkand Denim Co.', price: 229000, originalPrice: 329000, gender: 'Men', category: 'Jeans', tone: 'Dark', occasion: 'Weekend', silhouette: 'trousers', sizes: ['28', '30', '32', '34', '36'], colors: [{ name: 'Washed Black', hex: '#1D1E20' }, { name: 'Indigo', hex: '#233B63' }, { name: 'Sky', hex: '#7D9AB8' }], material: '100% Heavyweight Non-Stretch Denim', rating: 4.8, reviewsCount: 920, stock: 15, isNew: false, isBestseller: true, image: 'https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=600&q=80', description: 'The original straight-leg 501 silhouette in washed black denim.', reviews: [{ id: 'rf-9', author: 'Azizbek R.', fit: 'True to Size', rating: 5, text: 'Classic straight leg, holds its shape.' }] },
+      { id: 'feat-9', name: 'Varsity Jacket', brand: 'Pull&Bear', sellerId: 'sel-4', sellerName: 'Tashkent Urban Studio', price: 189000, originalPrice: 337000, gender: 'Teenagers', category: 'Streetwear', tone: 'Bold', occasion: 'Weekend', silhouette: 'coat', sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ name: 'Black / Cream', hex: '#141414' }, { name: 'Cream', hex: '#F3EFEA' }], material: 'Wool-Blend Body, Faux Leather Sleeves', rating: 4.7, reviewsCount: 473, stock: 7, isNew: true, isBestseller: true, image: 'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=600&q=80', description: 'Monochrome black-and-white varsity bomber jacket.', reviews: [{ id: 'rf-10', author: 'Timur K.', fit: 'True to Size', rating: 5, text: 'Looks crisp with black jeans or cargos.' }] },
+      { id: 'feat-10', name: "Air Force 1 '07", brand: 'Nike', sellerId: 'sel-4', sellerName: 'Tashkent Urban Studio', price: 299000, originalPrice: 460000, gender: 'Men', category: 'Sneakers', tone: 'Light', occasion: 'Weekend', silhouette: 'shoe', sizes: ['40', '41', '42', '43', '44'], colors: [{ name: 'Triple White', hex: '#FFFFFF' }, { name: 'Black', hex: '#141414' }], material: 'Full-Grain Leather Upper, Air-Sole Cushioning', rating: 4.9, reviewsCount: 780, stock: 13, isNew: false, isBestseller: true, image: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=600&q=80', description: 'Crisp triple-white low-top leather sneaker.', reviews: [{ id: 'rf-11', author: 'Davron S.', fit: 'True to Size', rating: 5, text: 'Clean pair, arrived in spotless box.' }] }
+    ];
+
+    const safeStorage = {
+      get: (key, fallback) => {
+        try {
+          const raw = window.localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch {
+          return fallback;
+        }
+      },
+      set: (key, value) => {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value));
+        } catch {}
+      }
+    };
+
+    const formatUZS = (val) => `${Number(val || 0).toLocaleString('en-US').replace(/,/g, ' ')} UZS`;
+    const ORDER_STAGES = ['Pending', 'Confirmed', 'Packed', 'Shipped', 'Delivered'];
+    const ALL_CATEGORIES = ['All', 'Dresses', 'Tops', 'T-shirts', 'Shirts', 'Jeans', 'Trousers', 'Cargo pants', 'Skirts', 'Hoodies', 'Sweatshirts', 'Jackets', 'Coats', 'Sneakers', 'Shoes', 'Bags', 'Accessories', 'Streetwear', 'Oversized T-shirts', 'Sportswear', 'Boys', 'Girls', 'Pants', 'School clothing'];
+    const TASHKENT_PICKUP_POINTS = [
+      { id: 'pk-1', name: 'Tashkent City Mall', eta: 'Ready today · 2 hours' },
+      { id: 'pk-2', name: 'Mega Planet Yunusabad', eta: 'Ready today · 3 hours' },
+      { id: 'pk-3', name: 'Riviera Mall', eta: 'Tomorrow · 11:00' },
+      { id: 'pk-4', name: 'Chilonzor Hub', eta: 'Tomorrow · 14:00' }
+    ];
+    const SELLERS = [
+      { id: 'sel-1', name: 'ATELIER Official', city: 'Tashkent', description: 'Minimalist wardrobe essentials and curated seasonal tailoring.' },
+      { id: 'sel-2', name: 'Silk & Loom Tashkent', city: 'Tashkent', description: 'Contemporary dresses, silk blends, and elevated eveningwear.' },
+      { id: 'sel-3', name: 'Samarkand Denim Co.', city: 'Samarkand', description: 'Heavyweight selvedge and everyday straight-leg denim.' },
+      { id: 'sel-4', name: 'Tashkent Urban Studio', city: 'Tashkent', description: 'Streetwear staples, outerwear, and limited sneaker drops.' }
+    ];
+
+    const I18N = {
+      EN: { announcement: 'Free delivery over 500,000 UZS · Code WELCOME10 for 10% off', giftCards: 'Gift Cards', all: 'All', women: 'Women', men: 'Men', teenagers: 'Teenagers', kids: 'Kids', sale: 'Sale', findMyLook: 'Find my look', searchPlaceholder: 'Search clothes, brands...', fitProfile: 'Fit Profile', customerPortal: 'Customer', sellerPortal: 'Seller Portal', adminPortal: 'Admin Panel', heroEyebrow: 'Autumn / Winter 2026 · Uzbekistan', heroTitle: 'Minimalist Fashion, Curated for Tashkent.', heroSubtitle: 'Discover 120 verified pieces across Men, Women, Teenagers, and Kids from Uzbekistan’s leading boutiques.', shopWomen: 'Shop Women', shopMen: 'Shop Men', flashSales: 'Limited Drop', weekendDrop: 'Featured Showcase & Flash Drop', bestsellers: 'Bestsellers', addToCart: 'Add to Cart', cartTitle: 'Shopping Cart', emptyCart: 'Your shopping cart is empty.', apply: 'Apply', subtotal: 'Subtotal', discount: 'Discount', delivery: 'Delivery', free: 'Free', total: 'Total', checkout: 'Proceed to Checkout' },
+      UZ: { announcement: '500 000 so‘mdan yuqori buyurtmaga bepul yetkazib berish · WELCOME10', giftCards: 'Sovg‘a kartalari', all: 'Barchasi', women: 'Ayollar', men: 'Erkaklar', teenagers: 'O‘smirlar', kids: 'Bolalar', sale: 'Chegirma', findMyLook: 'Uslubimni top', searchPlaceholder: 'Kiyim yoki brend qidirish...', fitProfile: 'O‘lcham profili', customerPortal: 'Xaridor', sellerPortal: 'Sotuvchi', adminPortal: 'Admin', heroEyebrow: 'Kuz / Qish 2026 · O‘zbekiston', heroTitle: 'Toshkent uchun minimalistik moda.', heroSubtitle: 'Erkaklar, ayollar, o‘smirlar va bolalar uchun 120 ta saralangan mahsulot.', shopWomen: 'Ayollar bo‘limi', shopMen: 'Erkaklar bo‘limi', flashSales: 'Cheklangan aksiya', weekendDrop: 'Tanlangan kolleksiya', bestsellers: 'Eng ko‘p sotilganlar', addToCart: 'Savatga qo‘shish', cartTitle: 'Savat', emptyCart: 'Savatingiz bo‘sh.', apply: 'Qo‘llash', subtotal: 'Oraliq jami', discount: 'Chegirma', delivery: 'Yetkazib berish', free: 'Bepul', total: 'Jami', checkout: 'Buyurtma berish' },
+      RU: { announcement: 'Бесплатная доставка от 500 000 сум · Промокод WELCOME10', giftCards: 'Подарочные карты', all: 'Все', women: 'Женщинам', men: 'Мужчинам', teenagers: 'Подросткам', kids: 'Детям', sale: 'Скидки', findMyLook: 'Подобрать образ', searchPlaceholder: 'Поиск одежды и брендов...', fitProfile: 'Профиль размера', customerPortal: 'Покупатель', sellerPortal: 'Продавец', adminPortal: 'Админ', heroEyebrow: 'Осень / Зима 2026 · Узбекистан', heroTitle: 'Минималистичная мода для Ташкента.', heroSubtitle: '120 проверенных вещей для мужчин, женщин, подростков и детей от локальных бутиков.', shopWomen: 'Женское', shopMen: 'Мужское', flashSales: 'Флеш-распродажа', weekendDrop: 'Хиты и главные скидки', bestsellers: 'Бестселлеры', addToCart: 'В корзину', cartTitle: 'Корзина', emptyCart: 'Ваша корзина пуста.', apply: 'Применить', subtotal: 'Подытог', discount: 'Скидка', delivery: 'Доставка', free: 'Бесплатно', total: 'Итого', checkout: 'Оформить заказ' }
+    };
+
+    const Icons = {
+      Heart: ({ className = 'w-4 h-4', fill = 'none' }) => <svg className={className} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.8"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8Z"/></svg>,
+      Eye: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>,
+      Star: ({ className = 'w-4 h-4', fill = 'none' }) => <svg className={className} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.8"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1Z"/></svg>,
+      Bag: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>,
+      Check: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6 9 17l-5-5"/></svg>,
+      Undo: ({ className = 'w-3 h-3' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>,
+      Menu: ({ className = 'w-5 h-5' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg>,
+      Search: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
+      Ruler: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4Z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2"/></svg>,
+      Sun: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>,
+      Moon: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>,
+      User: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>,
+      Download: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>,
+      Chat: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>,
+      ArrowRight: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>,
+      ArrowUp: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 19V5M6 11l6-6 6 6"/></svg>,
+      Flame: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1-2 .5-4 1-5 .5 2.5 2 4.5 3.5 6.5 1 1.4 2 2.8 2 4.5a5 5 0 1 1-10 0c0-.3 0-.6.1-.9"/></svg>,
+      Filter: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M22 3H2l8 9.5V19l4 2v-8.5Z"/></svg>,
+      Sparkles: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>,
+      Swap: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg>,
+      X: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg>,
+      Gift: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/></svg>,
+      Send: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>,
+      Store: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m2 7 2-4h16l2 4v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM4 11v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/></svg>,
+      Minus: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14"/></svg>,
+      Plus: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>,
+      Trash: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>,
+      MapPin: ({ className = 'w-4 h-4' }) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+    };
+
+    function generateCatalog() {
+      const catalog = FEATURED_SHOWCASE.map(item => ({
+        ...item,
+        fallbackImage: createGarmentSVG({ bg: '#EAE8E4', accent: item.colors[0].hex === '#FFFFFF' ? '#232323' : item.colors[0].hex, label: item.brand.toUpperCase(), sub: `${item.gender.toUpperCase()} · ${item.category.toUpperCase()}`, silhouette: item.silhouette })
+      }));
+      const specs = [
+        { gender: 'Men', count: 26, cats: ['T-shirts', 'Shirts', 'Hoodies', 'Sweatshirts', 'Jeans', 'Trousers', 'Jackets', 'Coats', 'Sneakers', 'Shoes', 'Accessories'] },
+        { gender: 'Women', count: 27, cats: ['Dresses', 'Tops', 'T-shirts', 'Jeans', 'Trousers', 'Skirts', 'Hoodies', 'Jackets', 'Coats', 'Shoes', 'Bags', 'Accessories'] },
+        { gender: 'Teenagers', count: 28, cats: ['Streetwear', 'Oversized T-shirts', 'Hoodies', 'Jeans', 'Cargo pants', 'Sneakers', 'Sportswear', 'Accessories'] },
+        { gender: 'Kids', count: 29, cats: ['Boys', 'Girls', 'T-shirts', 'Pants', 'Dresses', 'Jackets', 'Shoes', 'School clothing'] }
+      ];
+      const tones = ['Dark', 'Light', 'Bold'];
+      const occasions = ['Work', 'Weekend', 'Evening'];
+      const styles = ['Architectural', 'Sculpted', 'Pleated', 'Belted', 'Minimal', 'Relaxed', 'Tailored', 'Essential'];
+      const palettes = [
+        [{ name: 'Charcoal', hex: '#1E1E1E' }, { name: 'Sand', hex: '#C8B8A2' }],
+        [{ name: 'Stone', hex: '#9B968F' }, { name: 'Slate', hex: '#545B63' }],
+        [{ name: 'Ivory', hex: '#EFECE6' }, { name: 'Espresso', hex: '#3B2F2F' }]
+      ];
+      let idx = 0;
+      specs.forEach(({ gender, count, cats }) => {
+        for (let i = 0; i < count; i++) {
+          idx += 1;
+          const cat = cats[i % cats.length];
+          const seller = SELLERS[idx % SELLERS.length];
+          const colors = palettes[idx % palettes.length];
+          const silhouette = /dress|skirt/i.test(cat) ? 'dress' : /jean|trouser|pant/i.test(cat) ? 'trousers' : /shoe|sneaker/i.test(cat) ? 'shoe' : /bag/i.test(cat) ? 'bag' : /tee|shirt|top/i.test(cat) ? 'tee' : 'coat';
+          const basePrice = 180000 + ((idx * 45000) % 1400000);
+          const onSale = idx % 3 === 0;
+          const price = onSale ? Math.round(basePrice * 0.8) : basePrice;
+          catalog.push({
+            id: `prod-${idx}`, name: `${styles[idx % styles.length]} ${cat}`, brand: seller.name.toUpperCase(), sellerId: seller.id, sellerName: seller.name,
+            price, originalPrice: onSale ? basePrice : null, gender, category: cat, tone: tones[idx % tones.length], occasion: occasions[idx % occasions.length],
+            silhouette, sizes: gender === 'Kids' ? ['4Y', '6Y', '8Y', '10Y', '12Y'] : ['XS', 'S', 'M', 'L', 'XL'], colors,
+            material: silhouette === 'shoe' ? 'Full-Grain Leather' : silhouette === 'trousers' ? 'Organic Cotton Twill' : 'Fine Cotton & Wool Blend',
+            rating: Number((4.4 + ((idx % 6) * 0.1)).toFixed(1)), reviewsCount: 80 + ((idx * 17) % 420), stock: idx % 5 === 0 ? 3 : 8 + (idx % 16),
+            isNew: idx % 4 === 0, isBestseller: idx % 5 === 1, image: getFashionPhoto(cat, idx),
+            fallbackImage: createGarmentSVG({ bg: '#F2EFEA', accent: colors[0].hex, label: seller.name.toUpperCase(), sub: `${gender.toUpperCase()} · ${cat.toUpperCase()}`, silhouette }),
+            description: `Clean minimalist ${cat.toLowerCase()} crafted for effortless layering and everyday wear in Tashkent.`,
+            reviews: [{ id: `rev-${idx}-1`, author: 'Dilnoza M.', fit: 'True to Size', rating: 5, text: 'Great fabric drape and clean stitching.' }, { id: `rev-${idx}-2`, author: 'Sherzod K.', fit: idx % 2 === 0 ? 'Runs Large' : 'Runs Small', rating: 4, text: 'Comfortable fit and fast delivery.' }]
+          });
+        }
+      });
+      return catalog;
+    }
+
+    const INITIAL_ORDERS = [{ id: 'ORD-2026-4812', date: '2026-12-20', customerName: 'Azizbek Rasulov', city: 'Tashkent', address: 'Amir Temur Ave 42', deliveryType: 'Home Delivery', paymentMethod: 'Payme', telegramUpdates: true, total: 548000, status: 'Shipped', items: [] }];
+    const INITIAL_RETURNS = [{ id: 'RET-204', orderId: 'ORD-2026-4812', reason: 'Size exchange requested', status: 'Pending Review', date: '2026-12-24' }];
+    const INITIAL_LEDGER = [
+      { id: 'TX-901', date: '2026-12-18', orderId: 'ORD-2026-4701', gross: 650000, net: 585000, status: 'Available' },
+      { id: 'TX-902', date: '2026-12-20', orderId: 'ORD-2026-4812', gross: 548000, net: 493200, status: 'Pending' }
+    ];
+
+    function App() {
+      const [darkMode, setDarkMode] = useState(() => safeStorage.get('auz_dark', false));
+      const [lang, setLang] = useState(() => safeStorage.get('auz_lang', 'EN'));
+      const [portal, setPortal] = useState('customer');
+      const [view, setView] = useState('home');
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+      const [products, setProducts] = useState(() => generateCatalog());
+      const [sellers] = useState(SELLERS);
+      const [activeStoreId, setActiveStoreId] = useState(SELLERS[0].id);
+
+      const [selectedGender, setSelectedGender] = useState('All');
+      const [selectedCategory, setSelectedCategory] = useState('All');
+      const [maxPrice, setMaxPrice] = useState(3000000);
+      const [onSaleOnly, setOnSaleOnly] = useState(false);
+      const [inStockOnly, setInStockOnly] = useState(false);
+      const [searchQuery, setSearchQuery] = useState('');
+      const [searchFocused, setSearchFocused] = useState(false);
+      const [sortBy, setSortBy] = useState('newest');
+      const [cardColorMap, setCardColorMap] = useState({});
+      const [cardSizeMap, setCardSizeMap] = useState({});
+      const [detailSize, setDetailSize] = useState(null);
+
+      const [cart, setCart] = useState(() => safeStorage.get('auz_cart', []));
+      const [cartOpen, setCartOpen] = useState(false);
+      const [checkoutOpen, setCheckoutOpen] = useState(false);
+      const [promoCode, setPromoCode] = useState('');
+      const [appliedPromo, setAppliedPromo] = useState(null);
+      const [giftBalance, setGiftBalance] = useState(() => safeStorage.get('auz_gift', 0));
+      const [giftCardOpen, setGiftCardOpen] = useState(false);
+      const [redeemCode, setRedeemCode] = useState('');
+
+      const [wishlist, setWishlist] = useState(() => safeStorage.get('auz_wish', []));
+      const [orders, setOrders] = useState(() => safeStorage.get('auz_orders', INITIAL_ORDERS));
+      const [returnRequests, setReturnRequests] = useState(() => safeStorage.get('auz_returns', INITIAL_RETURNS));
+      const [returnModalOrder, setReturnModalOrder] = useState(null);
+      const [returnReason, setReturnReason] = useState('Size exchange requested');
+      const [ledger] = useState(INITIAL_LEDGER);
+
+      const [fitProfile, setFitProfile] = useState(() => safeStorage.get('auz_fit', { height: 176, weight: 72, fit: 'Regular' }));
+      const [fitModalOpen, setFitModalOpen] = useState(false);
+      const [activeProduct, setActiveProduct] = useState(null);
+      const [quickViewProduct, setQuickViewProduct] = useState(null);
+      const [quickSize, setQuickSize] = useState('M');
+      const [reviewFitFilter, setReviewFitFilter] = useState('All');
+
+      const [followedSellers, setFollowedSellers] = useState(() => safeStorage.get('auz_follow', []));
+      const [chatOpen, setChatOpen] = useState(false);
+      const [chatSeller, setChatSeller] = useState(null);
+      const [chatInput, setChatInput] = useState('');
+      const [chatMessages, setChatMessages] = useState(() => safeStorage.get('auz_chat', {}));
+
+      const [showBackToTop, setShowBackToTop] = useState(false);
+      const [toast, setToast] = useState(null);
+      const toastTimerRef = useRef(null);
+
+      const showToast = useCallback((message, type = 'success', undoCart = null) => {
+        setToast({ message, type, undoCart });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+      }, []);
+
+      const [dropSec, setDropSec] = useState(14 * 3600 + 22 * 60 + 18);
+      useEffect(() => {
+        const id = setInterval(() => setDropSec(s => (s > 0 ? s - 1 : 24 * 3600)), 1000);
+        return () => clearInterval(id);
+      }, []);
+
+      useEffect(() => {
+        const onScroll = () => setShowBackToTop(window.scrollY > 480);
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+      }, []);
+
+      const [lookOpen, setLookOpen] = useState(false);
+      const [lookStep, setLookStep] = useState(1);
+      const [lookAnswers, setLookAnswers] = useState({ audience: 'Women', occasion: 'Work', tone: 'Dark' });
+      const [lookSwap, setLookSwap] = useState({ top: 0, bottom: 0, shoe: 0 });
+      const lookTimerRef = useRef(null);
+
+      const openFindMyLook = () => { if (lookTimerRef.current) clearTimeout(lookTimerRef.current); setLookStep(1); setLookSwap({ top: 0, bottom: 0, shoe: 0 }); setLookOpen(true); };
+      const closeFindMyLook = () => { if (lookTimerRef.current) clearTimeout(lookTimerRef.current); setLookOpen(false); };
+      const triggerLookAnalysis = () => { setLookStep(4); if (lookTimerRef.current) clearTimeout(lookTimerRef.current); lookTimerRef.current = setTimeout(() => setLookStep(5), 1500); };
+
+      const [checkoutForm, setCheckoutForm] = useState({ fullName: 'Azizbek Rasulov', phone: '+998 90 123 45 67', city: 'Tashkent', street: 'Amir Temur Ave 42', deliveryMode: 'home', pickupId: 'pk-1', paymentMethod: 'Payme', telegramUpdates: true });
+
+      useEffect(() => safeStorage.set('auz_dark', darkMode), [darkMode]);
+      useEffect(() => safeStorage.set('auz_lang', lang), [lang]);
+      useEffect(() => safeStorage.set('auz_cart', cart), [cart]);
+      useEffect(() => safeStorage.set('auz_wish', wishlist), [wishlist]);
+      useEffect(() => safeStorage.set('auz_orders', orders), [orders]);
+      useEffect(() => safeStorage.set('auz_returns', returnRequests), [returnRequests]);
+      useEffect(() => safeStorage.set('auz_fit', fitProfile), [fitProfile]);
+      useEffect(() => safeStorage.set('auz_gift', giftBalance), [giftBalance]);
+      useEffect(() => safeStorage.set('auz_follow', followedSellers), [followedSellers]);
+      useEffect(() => safeStorage.set('auz_chat', chatMessages), [chatMessages]);
+
+      const t = I18N[lang] || I18N.EN;
+
+      const getRecommendedSize = useCallback((sizes = []) => {
+        const bmi = fitProfile.weight / Math.pow(fitProfile.height / 100, 2);
+        let target = bmi < 19.5 ? 'XS' : bmi < 22 ? 'S' : bmi < 25 ? 'M' : bmi < 28 ? 'L' : 'XL';
+        const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+        const idx = order.indexOf(target);
+        if (fitProfile.fit === 'Oversized') target = order[Math.min(idx + 1, order.length - 1)];
+        if (fitProfile.fit === 'Slim') target = order[Math.max(idx - 1, 0)];
+        return sizes.includes(target) ? target : (sizes[0] || 'M');
+      }, [fitProfile]);
+
+      const cartSubtotal = useMemo(() => cart.reduce((s, i) => s + i.price * i.qty, 0), [cart]);
+      const cartDiscount = useMemo(() => (appliedPromo ? Math.round(cartSubtotal * (appliedPromo.percent / 100)) : 0), [cartSubtotal, appliedPromo]);
+      const cartDelivery = useMemo(() => (cart.length === 0 || checkoutForm.deliveryMode === 'pickup' ? 0 : cartSubtotal - cartDiscount >= 500000 ? 0 : 25000), [cart.length, cartSubtotal, cartDiscount, checkoutForm.deliveryMode]);
+      const cartTotal = Math.max(0, cartSubtotal - cartDiscount + cartDelivery - giftBalance);
+      const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+
+      const cartBySeller = useMemo(() => {
+        const g = {};
+        cart.forEach(item => { if (!g[item.sellerName]) g[item.sellerName] = []; g[item.sellerName].push(item); });
+        return g;
+      }, [cart]);
+
+      const addToCart = useCallback((product, size, color, qty = 1, openDrawer = true) => {
+        const snapshot = cart.map(x => ({ ...x }));
+        const chosenSize = size || getRecommendedSize(product.sizes);
+        const chosenColor = color || product.colors?.[0]?.name || 'Charcoal';
+        setCart(prev => {
+          const idx = prev.findIndex(i => i.id === product.id && i.size === chosenSize && i.color === chosenColor);
+          if (idx > -1) { const next = [...prev]; next[idx] = { ...next[idx], qty: next[idx].qty + qty }; return next; }
+          return [...prev, { id: product.id, name: product.name, brand: product.brand, sellerId: product.sellerId, sellerName: product.sellerName, price: product.price, image: product.image, size: chosenSize, color: chosenColor, qty }];
+        });
+        showToast(`Added "${product.name}" (${chosenSize})`, 'success', snapshot);
+        if (openDrawer) setCartOpen(true);
+      }, [cart, getRecommendedSize, showToast]);
+
+      const updateCartQty = (idx, delta) => {
+        const snapshot = cart.map(x => ({ ...x }));
+        const target = cart[idx];
+        setCart(prev => {
+          const next = [...prev];
+          const nq = (next[idx]?.qty || 0) + delta;
+          if (nq <= 0) return prev.filter((_, i) => i !== idx);
+          next[idx] = { ...next[idx], qty: nq };
+          return next;
+        });
+        if (target && target.qty + delta <= 0) showToast(`Removed "${target.name}"`, 'success', snapshot);
+      };
+
+      const applyPromoCode = (rawCode) => {
+        const code = (rawCode ?? promoCode).trim().toUpperCase();
+        if (code === 'WELCOME10') { setAppliedPromo({ code, percent: 10 }); showToast('WELCOME10 applied (10% off)'); }
+        else if (code === 'WINTER20') { setAppliedPromo({ code, percent: 20 }); showToast('WINTER20 applied (20% off)'); }
+        else if (code === 'ATELIER100') { setGiftBalance(b => b + 100000); showToast('ATELIER100 redeemed (+100,000 UZS credit)'); }
+        else showToast('Try WELCOME10, WINTER20, or ATELIER100', 'error');
+      };
+
+      const toggleWishlist = (id) => {
+        setWishlist(prev => {
+          const exists = prev.includes(id);
+          showToast(exists ? 'Removed from Wishlist' : 'Saved to Wishlist');
+          return exists ? prev.filter(x => x !== id) : [...prev, id];
+        });
+      };
+
+      const openStorefront = (sellerId) => { setPortal('customer'); setActiveStoreId(sellerId); setView('storefront'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      const navigateCatalog = (gender = 'All', saleOnly = false) => { setPortal('customer'); setSelectedGender(gender); setSelectedCategory('All'); setOnSaleOnly(saleOnly); setView('catalog'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+      const sendChatMessage = (e) => {
+        e.preventDefault();
+        if (!chatInput.trim() || !chatSeller) return;
+        const now = new Date();
+        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const sid = chatSeller.id;
+        const text = chatInput.trim();
+        setChatMessages(prev => ({ ...prev, [sid]: [...(prev[sid] || []), { from: 'buyer', text, time }, { from: 'seller', text: `Thanks for messaging ${chatSeller.name}. Our Tashkent team will respond shortly.`, time }] }));
+        setChatInput('');
+      };
+
+      const exportLedgerCSV = () => {
+        const csv = ['ID,Date,Order ID,Gross (UZS),Net (UZS),Status', ...ledger.map(r => `${r.id},${r.date},${r.orderId},${r.gross},${r.net},${r.status}`)].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'atelier-uz-ledger.csv'; a.click(); URL.revokeObjectURL(url);
+        showToast('Payout ledger exported as CSV');
+      };
+
+      const filteredProducts = useMemo(() => {
+        return products
+          .filter(p => selectedGender === 'All' || p.gender === selectedGender)
+          .filter(p => selectedCategory === 'All' || p.category === selectedCategory)
+          .filter(p => p.price <= maxPrice)
+          .filter(p => !onSaleOnly || Boolean(p.originalPrice))
+          .filter(p => !inStockOnly || p.stock > 0)
+          .filter(p => { if (!searchQuery.trim()) return true; const q = searchQuery.toLowerCase(); return p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.category.toLowerCase().includes(q); })
+          .sort((a, b) => sortBy === 'price-asc' ? a.price - b.price : sortBy === 'price-desc' ? b.price - a.price : sortBy === 'rating' ? b.rating - a.rating : 0);
+      }, [products, selectedGender, selectedCategory, maxPrice, onSaleOnly, inStockOnly, searchQuery, sortBy]);
+
+      const liveSuggestions = useMemo(() => {
+        if (!searchQuery.trim()) return [];
+        const q = searchQuery.toLowerCase();
+        return products.filter(p => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q)).slice(0, 5);
+      }, [searchQuery, products]);
+
+      const matchedLook = useMemo(() => {
+        const byAud = products.filter(p => p.gender === lookAnswers.audience);
+        const preferred = byAud.filter(p => p.tone === lookAnswers.tone || p.occasion === lookAnswers.occasion);
+        const pool = preferred.length >= 6 ? preferred : byAud;
+        return {
+          tops: pool.filter(p => ['coat', 'dress', 'tee'].includes(p.silhouette)).length ? pool.filter(p => ['coat', 'dress', 'tee'].includes(p.silhouette)) : byAud.slice(0, 5),
+          bottoms: pool.filter(p => p.silhouette === 'trousers').length ? pool.filter(p => p.silhouette === 'trousers') : byAud.slice(5, 10),
+          shoes: pool.filter(p => ['shoe', 'bag'].includes(p.silhouette)).length ? pool.filter(p => ['shoe', 'bag'].includes(p.silhouette)) : byAud.slice(10, 15)
+        };
+      }, [products, lookAnswers]);
+
+      const personaName = {
+        'Work-Dark': 'Architectural Minimalist', 'Work-Light': 'Soft Ivory Tailoring', 'Work-Bold': 'Modern Executive Edit',
+        'Weekend-Dark': 'Urban Monochrome', 'Weekend-Light': 'Relaxed Linen Studio', 'Weekend-Bold': 'Tashkent Streetwear',
+        'Evening-Dark': 'Nocturne Silk & Wool', 'Evening-Light': 'Champagne Atelier', 'Evening-Bold': 'Gallery Statement'
+      }[`${lookAnswers.occasion}-${lookAnswers.tone}`] || 'Quiet Luxury Signature';
+
+      const bg = darkMode ? 'bg-[#0F0F0F] text-[#F5F3EF]' : 'bg-white text-[#111111]';
+      const surface = darkMode ? 'bg-[#1A1A1A] border-[#2A2A2A]' : 'bg-[#F7F5F2] border-[#EAEAEA]';
+      const cardBg = darkMode ? 'bg-[#161616] border-[#2A2A2A]' : 'bg-white border-[#EAEAEA]';
+      const muted = darkMode ? 'text-neutral-400' : 'text-neutral-500';
+      const borderCol = darkMode ? 'border-[#2A2A2A]' : 'border-[#EAEAEA]';
+      const fmtTimer = (s) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+      const ProductCard = ({ p }) => {
+        const isWished = wishlist.includes(p.id);
+        const activeColor = cardColorMap[p.id] || p.colors[0].name;
+        const activeSize = cardSizeMap[p.id] || getRecommendedSize(p.sizes);
+        const discountPct = p.originalPrice ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100) : 0;
+
+        return (
+          <div className={`group flex flex-col rounded-2xl overflow-hidden border ${cardBg} shadow-sm hover:shadow-md min-w-0 transition-all duration-300`}>
+            <div className="relative aspect-[4/4.6] overflow-hidden cursor-pointer bg-[#EAEAEA]" onClick={() => { setActiveProduct(p); setDetailSize(activeSize); setReviewFitFilter('All'); }}>
+              <img src={p.image} alt={p.name} loading="lazy" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = p.fallbackImage; }} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              {discountPct > 0 && <span className="absolute top-3 left-3 bg-[#111111] text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">-{discountPct}%</span>}
+              <div className="absolute top-3 right-3 flex flex-col gap-1.5">
+                <button type="button" onClick={(e) => { e.stopPropagation(); toggleWishlist(p.id); }} className="p-2 rounded-full bg-white/80 backdrop-blur-sm text-[#111111] hover:bg-[#111111] hover:text-white transition-colors"><Icons.Heart className="w-4 h-4" fill={isWished ? 'currentColor' : 'none'} /></button>
+                <button type="button" onClick={(e) => { e.stopPropagation(); setQuickViewProduct(p); setQuickSize(getRecommendedSize(p.sizes)); }} className="p-2 rounded-full bg-white/80 backdrop-blur-sm text-[#111111] hover:bg-[#111111] hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"><Icons.Eye className="w-3.5 h-3.5" /></button>
+              </div>
+            </div>
+            <div className="p-3.5 flex flex-col flex-1 justify-between min-w-0">
+              <div>
+                <button type="button" onClick={() => openStorefront(p.sellerId)} className="text-[11px] font-semibold hover:underline truncate block text-left">{p.brand}</button>
+                <h3 onClick={() => { setActiveProduct(p); setDetailSize(activeSize); setReviewFitFilter('All'); }} className={`text-xs truncate cursor-pointer hover:underline ${muted}`}>{p.name}</h3>
+                <div className="flex items-baseline gap-2 mt-1.5 flex-wrap">
+                  <span className="text-sm font-bold">{formatUZS(p.price).replace('UZS', "so'm")}</span>
+                  {p.originalPrice && <span className={`text-[11px] line-through ${muted}`}>{formatUZS(p.originalPrice).replace('UZS', "so'm")}</span>}
+                </div>
+                <div className="flex items-center gap-1 mt-1 text-[11px]"><Icons.Star className="w-3.5 h-3.5 text-amber-400" fill="currentColor" /><span className="font-semibold">{p.rating}</span><span className={muted}>({p.reviewsCount} reviews)</span></div>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-dashed border-neutral-200">
+                <div className="flex items-center gap-1 shrink-0">
+                  {p.colors.map(c => (
+                    <button type="button" key={c.name} title={c.name} onClick={() => setCardColorMap(prev => ({ ...prev, [p.id]: c.name }))} className={`w-3.5 h-3.5 rounded-full border ${activeColor === c.name ? 'ring-1 ring-offset-1 ring-[#111111] border-[#111111]' : 'border-neutral-300'}`} style={{ backgroundColor: c.hex }} />
+                  ))}
+                </div>
+                <div className="hidden sm:flex items-center gap-1 overflow-hidden">
+                  {p.sizes.slice(0, 5).map(sz => (
+                    <button type="button" key={sz} onClick={(e) => { e.stopPropagation(); setCardSizeMap(prev => ({ ...prev, [p.id]: sz })); }} className={`px-1.5 py-0.5 text-[9px] rounded border transition-colors ${activeSize === sz ? 'bg-[#111111] text-white border-[#111111]' : `${borderCol} ${muted} hover:border-[#111111]`}`}>{sz}</button>
+                  ))}
+                </div>
+                <button type="button" onClick={(e) => { e.stopPropagation(); addToCart(p, activeSize, activeColor, 1, true); }} className="p-2 rounded-lg bg-[#111111] text-white hover:opacity-90 shrink-0"><Icons.Bag className="w-4 h-4" /></button>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div className={`min-h-screen overflow-x-hidden font-sans antialiased transition-colors duration-300 ${bg}`}>
+          {toast && (
+            <div className={`fixed bottom-5 right-5 z-[150] max-w-sm px-4 py-3 text-xs flex items-center gap-3 shadow-2xl border ${toast.type === 'error' ? 'bg-red-900 text-white border-red-800' : 'bg-[#111111] text-white border-neutral-800'}`}>
+              <Icons.Check className="w-4 h-4 text-[#C6B8A6] shrink-0" />
+              <span className="flex-1">{toast.message}</span>
+              {toast.undoCart && <button type="button" onClick={() => { setCart(toast.undoCart); setToast(null); }} className="underline text-[#E8DCC8] uppercase text-[10px] flex items-center gap-1 shrink-0"><Icons.Undo className="w-3 h-3" /> Undo</button>}
+            </div>
+          )}
+
+          <div className="bg-[#111111] text-[#F7F5F2] text-[10px] sm:text-[11px] tracking-[0.14em] uppercase py-2.5 px-4 text-center flex items-center justify-center gap-4 flex-wrap">
+            <span>{t.announcement}</span>
+            <button type="button" onClick={() => setGiftCardOpen(true)} className="underline underline-offset-4 text-[#E8DCC8]">{t.giftCards}</button>
+          </div>
+
+          <header className={`sticky top-0 z-40 border-b ${borderCol} ${darkMode ? 'bg-[#0F0F0F]/95' : 'bg-white/95'} backdrop-blur-md`}>
+            <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button type="button" onClick={() => setMobileMenuOpen(o => !o)} className="lg:hidden p-1.5"><Icons.Menu className="w-5 h-5" /></button>
+                <button type="button" onClick={() => { setPortal('customer'); setView('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="font-serif text-lg sm:text-2xl tracking-[0.18em] font-semibold uppercase whitespace-nowrap">ATELIER <span className="text-[#8C7B6B]">UZ</span></button>
+              </div>
+              {portal === 'customer' && (
+                <nav className="hidden lg:flex items-center gap-5 text-[11px] uppercase tracking-[0.14em] font-medium">
+                  {[['All', t.all], ['Women', t.women], ['Men', t.men], ['Teenagers', t.teenagers], ['Kids', t.kids]].map(([val, label]) => (
+                    <button type="button" key={val} onClick={() => navigateCatalog(val)} className={`hover:text-[#8C7B6B] ${view === 'catalog' && selectedGender === val && !onSaleOnly ? 'text-[#8C7B6B] underline underline-offset-8' : ''}`}>{label}</button>
+                  ))}
+                  <button type="button" onClick={() => navigateCatalog('All', true)} className="text-red-700">{t.sale}</button>
+                  <button type="button" onClick={openFindMyLook} className="rounded-full border border-[#111111] dark:border-white px-4 py-1.5 text-[11px] hover:bg-[#111111] hover:text-white transition-colors">{t.findMyLook}</button>
+                </nav>
+              )}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {portal === 'customer' && (
+                  <div className="relative hidden md:block w-44 xl:w-56">
+                    <div className={`flex items-center border ${borderCol} px-2.5 py-1.5 ${darkMode ? 'bg-[#1A1A1A]' : 'bg-[#F7F5F2]'}`}>
+                      <Icons.Search className="w-3.5 h-3.5 opacity-50 mr-2 shrink-0" />
+                      <input type="text" value={searchQuery} onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 180)} onChange={(e) => { setSearchQuery(e.target.value); if (view !== 'catalog') setView('catalog'); }} placeholder={t.searchPlaceholder} className="w-full bg-transparent text-xs outline-none" />
+                    </div>
+                    {searchFocused && liveSuggestions.length > 0 && (
+                      <div className={`absolute top-full left-0 right-0 mt-1 border ${cardBg} shadow-xl z-50`}>
+                        {liveSuggestions.map(s => (
+                          <button type="button" key={s.id} onMouseDown={() => setActiveProduct(s)} className={`w-full flex items-center gap-2.5 p-2 text-left hover:bg-[#F7F5F2] border-b last:border-b-0 ${borderCol}`}>
+                            <img src={s.image} alt={s.name} className="w-8 h-10 object-cover" />
+                            <div className="min-w-0"><p className="text-xs font-medium truncate">{s.name}</p><p className={`text-[10px] ${muted}`}>{formatUZS(s.price)}</p></div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <button type="button" onClick={() => setFitModalOpen(true)} className={`hidden xl:flex items-center gap-1 border ${borderCol} px-2.5 py-1.5 text-[10px] uppercase`}><Icons.Ruler className="w-3.5 h-3.5" /> {t.fitProfile}</button>
+                <div className={`hidden sm:flex border ${borderCol} text-[10px]`}>
+                  {['EN', 'UZ', 'RU'].map(c => <button type="button" key={c} onClick={() => setLang(c)} className={`px-2 py-1.5 ${lang === c ? 'bg-[#111111] text-white' : ''}`}>{c}</button>)}
+                </div>
+                <button type="button" onClick={() => setDarkMode(d => !d)} className={`p-2 border ${borderCol}`}>{darkMode ? <Icons.Sun className="w-3.5 h-3.5" /> : <Icons.Moon className="w-3.5 h-3.5" />}</button>
+                <select value={portal} onChange={(e) => setPortal(e.target.value)} className={`hidden sm:block text-[10px] uppercase border ${borderCol} px-2 py-1.5 bg-transparent outline-none`}>
+                  <option value="customer" className="text-black">{t.customerPortal}</option>
+                  <option value="seller" className="text-black">{t.sellerPortal}</option>
+                  <option value="admin" className="text-black">{t.adminPortal}</option>
+                </select>
+                {portal === 'customer' && (
+                  <>
+                    <button type="button" onClick={() => setView('account')} className="p-2"><Icons.User className="w-4 h-4" /></button>
+                    <button type="button" onClick={() => setView('account')} className="p-2 relative"><Icons.Heart className="w-4 h-4" />{wishlist.length > 0 && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#8C7B6B] text-white text-[9px] flex items-center justify-center">{wishlist.length}</span>}</button>
+                    <button type="button" onClick={() => setCartOpen(true)} className="p-2 relative"><Icons.Bag className="w-4 h-4" />{cartCount > 0 && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#111111] text-white text-[9px] flex items-center justify-center">{cartCount}</span>}</button>
+                  </>
+                )}
+              </div>
+            </div>
+            {mobileMenuOpen && (
+              <div className={`lg:hidden border-t ${borderCol} p-4 space-y-3`}>
+                <div className="flex flex-wrap gap-2">
+                  {['All', 'Women', 'Men', 'Teenagers', 'Kids'].map(g => <button type="button" key={g} onClick={() => { navigateCatalog(g); setMobileMenuOpen(false); }} className={`px-3 py-1.5 text-xs uppercase border ${borderCol}`}>{g}</button>)}
+                  <button type="button" onClick={() => { openFindMyLook(); setMobileMenuOpen(false); }} className="rounded-full border border-[#111111] px-4 py-1.5 text-xs font-medium">{t.findMyLook}</button>
+                </div>
+              </div>
+            )}
+          </header>
+
+          {portal === 'customer' && view === 'home' && (
+            <main>
+              <section className={`py-20 sm:py-28 px-4 sm:px-6 lg:px-10 border-b ${borderCol} ${darkMode ? 'bg-[#141414]' : 'bg-[#F7F5F2]'}`}>
+                <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+                  <div className="space-y-6">
+                    <p className="text-[11px] uppercase tracking-[0.26em] text-[#8C7B6B]">{t.heroEyebrow}</p>
+                    <h1 className="font-serif text-4xl sm:text-6xl leading-[1.06]">{t.heroTitle}</h1>
+                    <p className={`text-sm sm:text-base max-w-xl ${muted}`}>{t.heroSubtitle}</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" onClick={() => navigateCatalog('Women')} className="px-6 py-3.5 bg-[#111111] text-white text-[11px] uppercase tracking-[0.18em]">{t.shopWomen}</button>
+                      <button type="button" onClick={() => navigateCatalog('Men')} className="px-6 py-3.5 border border-[#111111] text-[11px] uppercase tracking-[0.18em]">{t.shopMen}</button>
+                      <button type="button" onClick={openFindMyLook} className="rounded-full border border-[#111111] px-7 py-3 text-sm font-medium hover:bg-[#111111] hover:text-white transition-colors">{t.findMyLook}</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">{products.slice(0, 2).map(p => <ProductCard key={p.id} p={p} />)}</div>
+                </div>
+              </section>
+              <section className={`py-14 border-y ${borderCol} ${surface}`}>
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+                  <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+                    <div><p className="text-[10px] uppercase tracking-[0.22em] text-red-700 flex items-center gap-1.5 font-semibold"><Icons.Flame className="w-3.5 h-3.5" /> {t.flashSales}</p><h2 className="font-serif text-3xl mt-1">{t.weekendDrop}</h2></div>
+                    <div className="px-4 py-2 bg-[#111111] text-white font-mono text-sm tracking-[0.18em]">{fmtTimer(dropSec)}</div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">{products.slice(0, 10).map(p => <ProductCard key={p.id} p={p} />)}</div>
+                </div>
+              </section>
+            </main>
+          )}
+
+          {portal === 'customer' && view === 'catalog' && (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8">
+              <div className={`sticky top-16 z-30 border ${borderCol} ${darkMode ? 'bg-[#141414]/95' : 'bg-[#F7F5F2]/95'} backdrop-blur-md px-3 py-2.5 mb-8 flex items-center gap-2 overflow-x-auto`}>
+                {['All', 'Women', 'Men', 'Teenagers', 'Kids'].map(g => <button type="button" key={g} onClick={() => setSelectedGender(g)} className={`px-3 py-1.5 text-[11px] uppercase shrink-0 border ${borderCol} ${selectedGender === g ? 'bg-[#111111] text-white' : ''}`}>{g}</button>)}
+                <button type="button" onClick={() => setOnSaleOnly(o => !o)} className={`px-3 py-1.5 text-[11px] uppercase shrink-0 border ${borderCol} ${onSaleOnly ? 'bg-red-800 text-white' : ''}`}>{t.sale}</button>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className={`ml-auto text-xs border ${borderCol} px-2.5 py-1.5 bg-transparent shrink-0`}>
+                  <option value="newest" className="text-black">Newest</option>
+                  <option value="price-asc" className="text-black">Lowest Price</option>
+                  <option value="price-desc" className="text-black">Highest Price</option>
+                  <option value="rating" className="text-black">Best Rated</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                <aside className="space-y-4">
+                  <div className="flex items-center justify-between"><span className="text-xs uppercase tracking-widest font-semibold flex items-center gap-1.5"><Icons.Filter className="w-3.5 h-3.5" /> Filters</span><button type="button" onClick={() => { setSelectedGender('All'); setSelectedCategory('All'); setMaxPrice(3000000); setOnSaleOnly(false); setInStockOnly(false); setSearchQuery(''); }} className="text-[11px] underline text-[#8C7B6B]">Clear</button></div>
+                  <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className={`w-full border ${borderCol} px-3 py-2 text-xs bg-transparent`}>{ALL_CATEGORIES.map(c => <option key={c} value={c} className="text-black">{c}</option>)}</select>
+                  <div><p className={`text-[10px] uppercase mb-1 ${muted}`}>Max Price: {formatUZS(maxPrice)}</p><input type="range" min={120000} max={3000000} step={50000} value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))} className="w-full accent-[#111111]" /></div>
+                </aside>
+                <div className="lg:col-span-3">
+                  <p className={`text-xs uppercase tracking-widest mb-4 ${muted}`}>Showing all {filteredProducts.length} garments</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">{filteredProducts.map(p => <ProductCard key={p.id} p={p} />)}</div>
+                </div>
+              </div>
+            </main>
+          )}
+
+          {portal === 'customer' && view === 'account' && (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-10">
+              <div className={`flex items-end justify-between pb-5 border-b ${borderCol}`}><div><p className="text-[10px] uppercase tracking-[0.2em] text-[#8C7B6B]">Customer Account</p><h1 className="font-serif text-3xl mt-1">Azizbek Rasulov</h1></div><button type="button" onClick={() => setView('catalog')} className={`text-xs uppercase border ${borderCol} px-4 py-2`}>Shop Catalog</button></div>
+              <div className="space-y-4">
+                <h2 className="font-serif text-2xl">Orders</h2>
+                {orders.map(o => <div key={o.id} className={`p-5 border ${cardBg} space-y-3`}><div className="flex justify-between text-xs"><strong>{o.id}</strong><span>{formatUZS(o.total)}</span></div><div className="grid grid-cols-5 gap-1.5 text-[10px] uppercase">{ORDER_STAGES.map((st, idx) => <div key={st}><div className={`h-1.5 ${idx <= ORDER_STAGES.indexOf(o.status) ? 'bg-[#111111]' : 'bg-neutral-200'}`} /><p>{st}</p></div>)}</div></div>)}
+              </div>
+            </main>
+          )}
+
+          {portal === 'seller' && (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
+              <div className="flex justify-between items-center border-b pb-5"><h1 className="font-serif text-3xl">Seller Portal</h1><button type="button" onClick={() => setPortal('customer')} className={`text-xs uppercase border ${borderCol} px-4 py-2`}>Return to Store</button></div>
+              <button type="button" onClick={exportLedgerCSV} className={`flex items-center gap-1.5 border ${borderCol} px-4 py-2 text-xs uppercase`}><Icons.Download className="w-3.5 h-3.5" /> Export Ledger CSV</button>
+            </main>
+          )}
+
+          {portal === 'admin' && (
+            <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 space-y-8">
+              <div className="flex justify-between items-center border-b pb-5"><h1 className="font-serif text-3xl">Admin Panel</h1><button type="button" onClick={() => setPortal('customer')} className={`text-xs uppercase border ${borderCol} px-4 py-2`}>Return to Store</button></div>
+              <div className={`p-6 border ${cardBg} space-y-3 text-xs`}>
+                {orders.map(o => (
+                  <div key={o.id} className={`p-3 border ${borderCol} flex justify-between items-center`}>
+                    <strong>{o.id} · {formatUZS(o.total)}</strong>
+                    <select value={o.status} onChange={(e) => setOrders(prev => prev.map(x => x.id === o.id ? { ...x, status: e.target.value } : x))} className={`border ${borderCol} px-2 py-1 bg-transparent`}>{ORDER_STAGES.map(st => <option key={st} value={st} className="text-black">{st}</option>)}</select>
+                  </div>
+                ))}
+              </div>
+            </main>
+          )}
+
+          {/* Product Details Modal */}
+          {activeProduct && (() => {
+            const recSize = getRecommendedSize(activeProduct.sizes);
+            const selectedDetailSize = detailSize || recSize;
+            return (
+              <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+                <div className={`w-full max-w-3xl border ${cardBg} max-h-[92vh] overflow-y-auto relative`}>
+                  <button type="button" onClick={() => setActiveProduct(null)} className="absolute top-3 right-3 p-2 bg-white text-[#111111] z-10"><Icons.X className="w-4 h-4" /></button>
+                  <div className="grid grid-cols-1 md:grid-cols-2">
+                    <img src={activeProduct.image} alt={activeProduct.name} className="w-full aspect-[4/5] object-cover" />
+                    <div className="p-6 flex flex-col justify-between space-y-4">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-widest text-[#8C7B6B]">{activeProduct.brand}</p>
+                        <h2 className="font-serif text-2xl mt-2">{activeProduct.name}</h2>
+                        <p className="text-lg font-semibold mt-1">{formatUZS(activeProduct.price)}</p>
+                        <p className={`text-xs mt-3 ${muted}`}>{activeProduct.description}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-4">
+                          {activeProduct.sizes.map(sz => (
+                            <button type="button" key={sz} onClick={() => setDetailSize(sz)} className={`px-3 py-1 text-xs border transition-colors ${selectedDetailSize === sz ? 'bg-[#111111] text-white border-[#111111]' : sz === recSize ? 'border-[#8C7B6B] bg-[#8C7B6B]/10 font-semibold' : borderCol}`}>
+                              {sz}{sz === recSize ? ' · Best Fit' : ''}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => { addToCart(activeProduct, selectedDetailSize); setActiveProduct(null); }} className="w-full py-3 bg-[#111111] text-white text-xs uppercase tracking-widest">{t.addToCart} ({selectedDetailSize})</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Guided Find My Look Modal */}
+          {lookOpen && (() => {
+            const topItem = matchedLook.tops[lookSwap.top % matchedLook.tops.length];
+            const bottomItem = matchedLook.bottoms[lookSwap.bottom % matchedLook.bottoms.length];
+            const shoeItem = matchedLook.shoes[lookSwap.shoe % matchedLook.shoes.length];
+            const outfit = [topItem, bottomItem, shoeItem].filter(Boolean);
+            const rawTotal = outfit.reduce((s, i) => s + i.price, 0);
+            const bundleTotal = Math.round(rawTotal * 0.9);
+            return (
+              <div className="fixed inset-0 z-[90] bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
+                <div className="w-full max-w-2xl bg-[#141414] text-white border border-neutral-800 rounded-2xl p-6 sm:p-8 space-y-6">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-400">{lookStep <= 3 ? `Question ${lookStep} of 3` : lookStep === 4 ? 'Analyzing' : 'Your Look'}</p>
+                    <button type="button" onClick={closeFindMyLook} className="rounded-full border border-white/40 px-4 py-1 text-xs">Close</button>
+                  </div>
+                  {lookStep === 1 && <div className="space-y-4"><h2 className="text-2xl font-semibold">Who is it for?</h2><div className="flex flex-wrap gap-3">{['Women', 'Men', 'Teenagers', 'Kids'].map(opt => <button type="button" key={opt} onClick={() => { setLookAnswers(a => ({ ...a, audience: opt })); setLookStep(2); }} className="rounded-full border border-white/50 px-6 py-2.5 text-sm hover:bg-white hover:text-[#111111]">{opt}</button>)}</div></div>}
+                  {lookStep === 2 && <div className="space-y-4"><h2 className="text-2xl font-semibold">Where will you wear it?</h2><div className="flex flex-wrap gap-3">{['Work', 'Weekend', 'Evening'].map(opt => <button type="button" key={opt} onClick={() => { setLookAnswers(a => ({ ...a, occasion: opt })); setLookStep(3); }} className="rounded-full border border-white/50 px-6 py-2.5 text-sm hover:bg-white hover:text-[#111111]">{opt}</button>)}</div></div>}
+                  {lookStep === 3 && <div className="space-y-4"><h2 className="text-2xl font-semibold">Which tones?</h2><div className="flex flex-wrap gap-3">{['Dark', 'Light', 'Bold'].map(opt => <button type="button" key={opt} onClick={() => { setLookAnswers(a => ({ ...a, tone: opt })); triggerLookAnalysis(); }} className="rounded-full border border-white/50 px-6 py-2.5 text-sm hover:bg-white hover:text-[#111111]">{opt}</button>)}</div></div>}
+                  {lookStep === 4 && <div className="py-12 text-center space-y-3"><div className="w-10 h-10 mx-auto rounded-full border-2 border-white/20 border-t-white animate-spin" /><h2 className="font-serif text-xl">Analyzing your style…</h2></div>}
+                  {lookStep === 5 && (
+                    <div className="space-y-5">
+                      <h2 className="font-serif text-2xl">{personaName}</h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        {[{ key: 'top', label: 'Top', item: topItem }, { key: 'bottom', label: 'Bottom', item: bottomItem }, { key: 'shoe', label: 'Shoes/Bag', item: shoeItem }].map(({ key, label, item }) => item && (
+                          <div key={key} className="bg-[#1C1C1C] border border-neutral-800 p-3 rounded-xl space-y-2">
+                            <img src={item.image} alt={item.name} className="w-full aspect-[4/5] object-cover rounded-lg" />
+                            <p className="text-[10px] uppercase text-[#C6B8A6]">{label}</p>
+                            <p className="text-xs truncate">{item.name}</p>
+                            <button type="button" onClick={() => setLookSwap(prev => ({ ...prev, [key]: prev[key] + 1 }))} className="w-full py-1 border border-white/30 rounded-full text-[10px] uppercase">Swap</button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex justify-between items-center pt-4 border-t border-neutral-800">
+                        <span className="text-lg font-semibold">{formatUZS(bundleTotal)} (-10%)</span>
+                        <button type="button" onClick={() => { outfit.forEach(item => addToCart(item, null, null, 1, false)); setAppliedPromo({ code: 'LOOK10', percent: 10 }); closeFindMyLook(); setCartOpen(true); }} className="rounded-full bg-white text-[#111111] px-6 py-2.5 text-xs font-semibold uppercase">Add Full Outfit</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Cart Drawer */}
+          {cartOpen && (
+            <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+              <div className={`w-full max-w-md h-full flex flex-col border-l ${cardBg}`}>
+                <div className={`p-5 border-b ${borderCol} flex justify-between items-center`}><h2 className="font-serif text-xl">{t.cartTitle} ({cartCount})</h2><button type="button" onClick={() => setCartOpen(false)}><Icons.X className="w-5 h-5" /></button></div>
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  {cart.length === 0 ? <p className={`text-sm text-center py-12 ${muted}`}>{t.emptyCart}</p> : cart.map((item, idx) => (
+                    <div key={`${item.id}-${item.size}-${item.color}`} className={`flex gap-3 pb-3 border-b ${borderCol}`}>
+                      <img src={item.image} alt={item.name} className="w-16 h-20 object-cover" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium truncate">{item.name}</p>
+                        <p className={`text-[10px] ${muted}`}>{item.size} · {item.color}</p>
+                        <p className="text-xs font-semibold mt-1">{formatUZS(item.price)}</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <button type="button" onClick={() => updateCartQty(idx, -1)} className={`p-1 border ${borderCol}`}><Icons.Minus className="w-3 h-3" /></button>
+                          <span className="text-xs w-5 text-center">{item.qty}</span>
+                          <button type="button" onClick={() => updateCartQty(idx, 1)} className={`p-1 border ${borderCol}`}><Icons.Plus className="w-3 h-3" /></button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {cart.length > 0 && (
+                  <div className={`p-5 border-t ${borderCol} space-y-3`}>
+                    <div className="flex justify-between font-semibold text-sm"><span>{t.total}</span><span>{formatUZS(cartTotal)}</span></div>
+                    <button type="button" onClick={() => { setCartOpen(false); setCheckoutOpen(true); }} className="w-full py-3.5 bg-[#111111] text-white text-xs uppercase tracking-[0.18em]">{t.checkout}</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Checkout Modal */}
+          {checkoutOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const id = `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+                setOrders(prev => [{ id, date: new Date().toISOString().slice(0, 10), customerName: checkoutForm.fullName, city: checkoutForm.city, address: checkoutForm.street, deliveryType: checkoutForm.deliveryMode === 'pickup' ? 'Free Pickup' : 'Home Delivery', paymentMethod: checkoutForm.paymentMethod, telegramUpdates: checkoutForm.telegramUpdates, total: cartTotal, status: 'Confirmed', items: cart }, ...prev]);
+                setCart([]); setAppliedPromo(null); setGiftBalance(0); setCheckoutOpen(false); setView('account'); showToast(`Order ${id} confirmed`);
+              }} className={`w-full max-w-lg border ${cardBg} p-6 space-y-4 text-xs`}>
+                <div className="flex justify-between items-center"><h2 className="font-serif text-2xl">Checkout</h2><button type="button" onClick={() => setCheckoutOpen(false)}><Icons.X className="w-5 h-5" /></button></div>
+                <input value={checkoutForm.fullName} onChange={e => setCheckoutForm({ ...checkoutForm, fullName: e.target.value })} placeholder="Full Name" className={`w-full border ${borderCol} px-3 py-2.5 bg-transparent`} required />
+                <input value={checkoutForm.phone} onChange={e => setCheckoutForm({ ...checkoutForm, phone: e.target.value })} placeholder="Phone (+998...)" className={`w-full border ${borderCol} px-3 py-2.5 bg-transparent`} required />
+                <input value={checkoutForm.street} onChange={e => setCheckoutForm({ ...checkoutForm, street: e.target.value })} placeholder="Street Address" className={`w-full border ${borderCol} px-3 py-2.5 bg-transparent`} required />
+                <div className="flex justify-between items-center pt-3 border-t">
+                  <span className="font-semibold">Total: {formatUZS(cartTotal)}</span>
+                  <button type="submit" className="px-6 py-3 bg-[#111111] text-white uppercase tracking-widest">Confirm Order</button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          <footer className={`border-t ${borderCol} ${darkMode ? 'bg-[#0A0A0A]' : 'bg-[#F7F5F2]'} mt-20`}>
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 flex flex-wrap justify-between gap-4 text-xs">
+              <p className="font-serif text-lg tracking-[0.2em] font-semibold">ATELIER <span className="text-[#8C7B6B]">UZ</span></p>
+              <p className={muted}>© 2026 ATELIER UZ — Tashkent, Uzbekistan</p>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
